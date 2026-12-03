@@ -297,3 +297,130 @@ def analyze_audio_with_stft_window(file_path, start_time=1.0, window_size_ms=30,
         print(f"Error: File not found at {file_path}")
     except Exception as e:
         print(f"An error occurred: {e}") 
+
+
+
+
+
+
+def calculate_cepstrum(frame, sr):
+    """
+    単一フレームに対してケプストラムを計算する。
+    """
+    N = len(frame)
+    eps = 1e-10
+
+    # 1. FFT -> log(|FFT(x)|)
+    fft_result = np.fft.fft(frame, N)
+    abs_result = (np.abs(fft_result) + eps)
+    log_magnitude = 20 * np.log10(abs_result / np.max(abs_result))
+
+    # 2. IFFT -> ケプストラム
+    cepstrum = np.real(np.fft.ifft(log_magnitude))
+
+    cpsCoef = 100 #ローパスリフタ
+    cepstrum[cpsCoef:len(cepstrum) - cpsCoef] = 0
+
+    plt.figure(figsize=(10, 6))
+    plt.plot(cepstrum, label='Cepstrum', color='gray', alpha=0.5)
+    plt.show()
+
+    # 3. 対数パワースペクトルの再変換
+    fft_cepstrum = np.real(np.fft.fft(cepstrum, N))
+
+    return log_magnitude, fft_cepstrum
+
+
+# ケプストラム以外の周波数成分を抽出
+def calculate_noise(frame, sr):
+    """
+    単一フレームに対してケプストラムを計算する。
+    """
+    N = len(frame)
+    eps = 1e-10
+
+    # 1. FFT -> log(|FFT(x)|)
+    fft_result = np.fft.fft(frame, N)
+    abs_result = (np.abs(fft_result) + eps)
+    log_magnitude = 20 * np.log10(abs_result / np.max(abs_result))
+
+    # 2. IFFT -> ケプストラム
+    cepstrum = np.real(np.fft.ifft(log_magnitude))
+
+    cpsCoef = 100 #ローパスリフタ
+    cepstrum[0:cpsCoef] = 0
+    cepstrum[len(cepstrum) - cpsCoef:] = 0
+
+    plt.figure(figsize=(10, 6))
+    plt.plot(cepstrum, label='Noise Spectrum', color='gray', alpha=0.5)
+    plt.show()
+
+    # 3. 対数パワースペクトルの再変換
+    fft_cepstrum = np.real(np.fft.fft(cepstrum, N))
+
+    return log_magnitude, fft_cepstrum
+
+def analyze_and_plot_signal_and_cepstrum(file_path, start_time_sec=0.5, frame_len_ms=30, n_fft=2048):
+  
+    try:
+        # 1. WAVファイルの読み込みとデータの前処理
+        rate, data = wavfile.read(file_path)
+        sr = rate
+        data = data.astype(np.float64)
+        if data.ndim > 1:
+            data = data[:, 0]
+
+        # 2. フレーム抽出と窓関数適用
+        N_frame = int(sr * frame_len_ms / 1000)
+        start_sample = int(start_time_sec * sr)
+
+        # FFTサイズがフレーム長より大きい場合はフレームをパディング
+        N = max(N_frame, n_fft)
+
+        frame = data[start_sample : start_sample + N_frame]
+
+        if len(frame) < N_frame:
+            raise ValueError("指定されたフレーム長が音声データを超えています。")
+
+        # --- FFTスペクトル ---
+        freq_fft = np.fft.fftfreq(N, 1/sr)
+        freq_fft = freq_fft[:N//2]
+
+        # FFTサイズに合わせてフレームをパディング（ゼロ埋め）
+        padded_frame = np.pad(frame, (0, N - N_frame), 'constant')
+
+        window = get_window('hann', N, fftbins=True)
+        windowed_frame = padded_frame * window
+
+        # 3. ケプストラムの計算
+        log_magnitude, cepst_power = calculate_cepstrum(windowed_frame, sr)
+
+        plt.figure(figsize=(10, 6))
+        plt.plot(freq_fft, log_magnitude[:N//2], label='FFT Spectrum', color='gray', alpha=0.5)
+        plt.plot(freq_fft, cepst_power[:N//2], label='Cepstrum', color='red', alpha=0.5)
+        plt.ylabel('Power (dB)')
+        plt.xlim(0, rate/2)
+        plt.legend()
+        plt.grid()
+        plt.tight_layout()
+        plt.show()
+
+        # 3. ケプストラム以外の成分を計算
+        log_magnitude, cepst_power = calculate_noise(windowed_frame, sr)
+
+        plt.figure(figsize=(10, 6))
+        plt.plot(freq_fft, log_magnitude[:N//2], label='FFT Spectrum', color='gray', alpha=0.5)
+        plt.plot(freq_fft, cepst_power[:N//2], label='Noise', color='red', alpha=0.5)
+        plt.ylabel('Power (dB)')
+        plt.xlim(0, rate/2)
+        plt.legend()
+        plt.grid()
+        plt.tight_layout()
+        plt.show()
+
+    except FileNotFoundError:
+        print(f"エラー: ファイルが見つかりません: {file_path}")
+    except ValueError as e:
+        print(f"エラー: {e}")
+    except Exception as e:
+        print(f"処理中にエラーが発生しました: {e}")
