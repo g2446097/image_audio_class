@@ -1,0 +1,82 @@
+
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import stft, windows, get_window, freqz
+from scipy.linalg import toeplitz, solve
+import matplotlib.pyplot as plt
+import IPython
+import librosa
+import librosa.display
+
+
+def analyze_audio_with_fft(file_path):
+    """
+    WAVファイルを読み込み、フーリエ変換 (FFT) を実行し、結果をプロットする関数。
+
+    Args:
+        file_path (str): 分析したいWAVファイルのパス。
+    """
+    try:
+        # 1. WAVファイルを読み込む
+        # rate: サンプリング周波数 (Hz)
+        # data: 音声データ (配列)
+        rate, data = wavfile.read(file_path)
+
+        # モノラルにする (多チャンネルの場合は最初のチャンネルを使用)
+        if data.ndim > 1:
+            data = data[:, 0]
+
+        # データの長さ
+        N = len(data)
+        # 時間軸の作成
+        time = np.arange(N) / rate
+
+        # 2. フーリエ変換 (FFT) の実行
+        # np.fft.fft は複素数の配列を返す
+        fft_result = np.fft.fft(data)
+
+        # 3. 周波数軸の作成
+        # np.fft.fftfreq はFFT結果に対応する周波数軸を生成する
+        freq = np.fft.fftfreq(N, d=1/rate)
+
+        # 4. プロットの準備
+        # FFTの結果は左右対称なので、片側（正の周波数）だけを使用することが一般的
+        # n_half: データ点数の半分
+        n_half = N // 2
+
+        # 振幅スペクトル（絶対値）を計算し、正規化する（任意）
+        # dBスケールでプロットする場合は 20 * log10(abs(fft_result)) などを使う
+        amplitude_spectrum = np.abs(fft_result[:n_half]) * 2 / N
+        # 周波数軸も半分まで
+        freq_half = freq[:n_half]
+
+        # 5. 結果のプロット
+        plt.figure(figsize=(12, 6))
+
+        # --- 時間領域のプロット（元の波形）---
+        plt.subplot(2, 1, 1)
+        plt.plot(time, data)
+        plt.title('Time Domain: Original Audio Waveform')
+        plt.xlabel('Time (s)')
+        plt.ylabel('Amplitude')
+        plt.grid()
+
+        # --- 周波数領域のプロット（振幅スペクトル）---
+        plt.subplot(2, 1, 2)
+        plt.plot(freq_half, amplitude_spectrum)
+        plt.title('Frequency Domain: Amplitude Spectrum (FFT)')
+        plt.xlabel('Frequency (Hz)')
+        plt.ylabel('Amplitude')
+        plt.xlim(0, rate / 2) # プロット範囲をナイキスト周波数までに制限
+        plt.grid()
+
+        plt.tight_layout()
+        plt.show()
+
+        print(f"Sampling Rate: {rate} Hz")
+        print(f"Data Points: {N}")
+
+    except FileNotFoundError:
+        print(f"Error: File not found at {file_path}")
+    except Exception as e:
+        print(f"An error occurred: {e}")
